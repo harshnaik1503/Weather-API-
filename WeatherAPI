@@ -1,0 +1,94 @@
+import wx
+import requests, os, tempfile
+from PIL import Image, ImageDraw, ImageFont
+
+def get_weather(city):
+    key = "4eed1a7c47e3e380f460b5ff2ec51329"
+    try:
+        url = f"https://api.openweathermap.org/data/2.5/weather?q={city}&units=metric&appid={key}"
+        d = requests.get(url).json()
+        if d.get("cod") != 200: return None
+        return {
+            "City": d["name"], "Temp": f"{d['main']['temp']}°C",
+            "Details": f"Feels: {d['main']['feels_like']}°C | Hum: {d['main']['humidity']}%",
+            "Desc": d["weather"][0]["description"].title()
+        }
+    except: return None
+
+def make_card(data):
+    img = Image.new('RGB', (400, 250), '#E0F7FA')
+    draw = ImageDraw.Draw(img)
+    try: font = ImageFont.truetype("arial.ttf", 22)
+    except: font = ImageFont.load_default()
+    
+    y = 30
+    draw.text((20, y), "WEATHER CARD", fill='blue', font=font); y += 50
+    for v in data.values():
+        draw.text((20, y), str(v), fill='black', font=font); y += 40
+        
+    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".png")
+    img.save(tmp.name)
+    return tmp.name
+
+class App(wx.Frame):
+    def __init__(self):
+        super().__init__(None, title="Color Weather", size=(400, 400))
+        self.data = None
+        self.lbls = {} 
+        self.sizer = wx.BoxSizer(wx.VERTICAL)
+        self.p1 = wx.Panel(self); self.p1.SetBackgroundColour("#E1F5FE") # Blue
+        self.p2 = wx.Panel(self); self.p2.SetBackgroundColour("#FFF8E1") # Yellow
+        self.p2.Hide()
+
+        v1 = wx.BoxSizer(wx.VERTICAL)
+        self.add_text(self.p1, v1, "🌤 Weather Search", "#0277BD", 18)
+        
+        self.txt = wx.TextCtrl(self.p1, style=wx.TE_PROCESS_ENTER)
+        self.txt.Bind(wx.EVT_TEXT_ENTER, self.on_check)
+        v1.Add(self.txt, 0, wx.EXPAND|wx.ALL, 20)
+        
+        btn = wx.Button(self.p1, label="Check >>"); btn.Bind(wx.EVT_BUTTON, self.on_check)
+        btn.SetBackgroundColour("#4FC3F7")
+        v1.Add(btn, 0, wx.CENTER)
+        self.p1.SetSizer(v1)
+
+        v2 = wx.BoxSizer(wx.VERTICAL)
+        self.lbls["City"] = self.add_text(self.p2, v2, "--", "#1565C0", 22)
+        self.lbls["Temp"] = self.add_text(self.p2, v2, "--", "#D84315", 28)
+        self.lbls["Desc"] = self.add_text(self.p2, v2, "--", "#455A64", 14)
+        self.lbls["Details"] = self.add_text(self.p2, v2, "--", "#455A64", 12)
+
+        v2.AddSpacer(20)
+        btn_g = wx.Button(self.p2, label="🎨 Card"); btn_g.Bind(wx.EVT_BUTTON, self.on_gen)
+        btn_b = wx.Button(self.p2, label="<< Back"); btn_b.Bind(wx.EVT_BUTTON, self.on_back)
+        v2.Add(btn_g, 0, wx.EXPAND|wx.ALL, 10)
+        v2.Add(btn_b, 0, wx.CENTER)
+        self.p2.SetSizer(v2)
+
+        self.sizer.Add(self.p1, 1, wx.EXPAND); self.sizer.Add(self.p2, 1, wx.EXPAND)
+        self.SetSizer(self.sizer); self.Centre(); self.Show()
+
+    def add_text(self, panel, sizer, text, color, size):
+        t = wx.StaticText(panel, label=text)
+        t.SetFont(wx.Font(size, wx.DEFAULT, wx.NORMAL, wx.BOLD))
+        t.SetForegroundColour(color)
+        sizer.Add(t, 0, wx.ALL|wx.CENTER, 5)
+        return t
+
+    def on_check(self, e):
+        d = get_weather(self.txt.GetValue())
+        if d:
+            self.data = d
+            for k, v in d.items(): self.lbls[k].SetLabel(v)
+            self.p1.Hide(); self.p2.Show(); self.Layout()
+        else: wx.MessageBox("Not Found")
+
+    def on_back(self, e): self.p2.Hide(); self.p1.Show(); self.Layout()
+    def on_gen(self, e): 
+        try: os.startfile(make_card(self.data))
+        except: pass
+
+if __name__ == "__main__":
+    app = wx.App()
+    App()
+    app.MainLoop()
